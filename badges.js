@@ -27,6 +27,7 @@ const SVG_ICONS = {
     artificiere: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12a10 10 0 0 1 10-10 10 10 0 0 1 10 10"></path><path d="M12 12v6"></path><path d="M8 16h8"></path><circle cx="12" cy="22" r="2"></circle><path d="M12 2l2-2"></path></svg>`,
     highlander: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9.5 9L14.5 14"></path><path d="M14.5 9L9.5 14"></path></svg>`,
     sangue_freddo: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="12" y1="2" x2="15" y2="6"></line><line x1="12" y1="2" x2="9" y2="6"></line><line x1="12" y1="22" x2="15" y2="18"></line><line x1="12" y1="22" x2="9" y2="18"></line><line x1="20.66" y1="7" x2="3.34" y2="17"></line><line x1="20.66" y1="7" x2="17.196" y2="10"></line><line x1="20.66" y1="7" x2="17.196" y2="4"></line><line x1="3.34" y1="17" x2="6.804" y2="14"></line><line x1="3.34" y1="17" x2="6.804" y2="20"></line><line x1="3.34" y1="7" x2="20.66" y2="17"></line><line x1="3.34" y1="7" x2="6.804" y2="10"></line><line x1="3.34" y1="7" x2="6.804" y2="4"></line><line x1="20.66" y1="17" x2="17.196" y2="14"></line><line x1="20.66" y1="17" x2="17.196" y2="20"></line></svg>`,
+    overbooking: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`,
     decollo_fallito: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"></polyline><polyline points="17 18 23 18 23 12"></polyline></svg>`
 };
 
@@ -57,6 +58,7 @@ const BADGE_INFO = {
     pendolare: { title: "Pendolare", flavor: "Fai sempre la stessa strada.", req: "Usa la stessa nazione in più partite consecutive.", tiers: [3, 7, 20] },
     rotta: { title: "Rotta Abbandonata", flavor: "Quell'aeroporto ha chiuso i battenti.", req: "Ignora la stessa nazione per 15 partite consecutive.", tiers: [1, 1, 1], isSpecial: true },
     vendicatore: { title: "Visto Rinnovato", flavor: "La burocrazia è sistemata.", req: "Azzera i debiti all'interno di una singola sessione di Recupero.", tiers: [4, 8, 14] },
+    overbooking: { title: "Overbooking", flavor: "Tutti i posti sono già occupati.", req: "Ricevi un malus pigrizia inevitabile perché avevi già usato tutte le risposte valide.", tiers: [1, 2, 5] },
     ascensione: { title: "Ascensione Geografica", flavor: "Hai scalato l'Olimpo della perfezione.", req: "Vinci i Livelli 1, 2, 3 e 4 senza mai commettere un singolo errore.", tiers: [1, 1, 1], isSpecial: true, isSecret: true }
 };
 
@@ -105,7 +107,7 @@ Object.values(CONQUISTE_AREE).forEach(data => {
 let userBadges = JSON.parse(localStorage.getItem('geoQuizBadges')) || {};
 
 window.checkBadges = function(gameData) {
-    let { currentLevel, esatte, isVictory, debitiIniziali, debitiRimasti, bestStreak, avgTime, fotofinish, grazie, cuori, domandeTotali, hasDejavu, erroriTotali, bestStreakOneLife, punteggio, maxVoloDiLinea, maxBlacklist, top1UsataVal, top1IgnorataVal, maxPendolare, maxRotta, risposteEsotiche, sprintBombaExtremis, maxSerieFulminea, totaleNazioni } = gameData;
+    let { currentLevel, esatte, isVictory, debitiIniziali, debitiRimasti, bestStreak, avgTime, fotofinish, grazie, cuori, domandeTotali, hasDejavu, erroriTotali, bestStreakOneLife, punteggio, maxVoloDiLinea, maxBlacklist, top1UsataVal, top1IgnorataVal, maxPendolare, maxRotta, risposteEsotiche, sprintBombaExtremis, maxSerieFulminea, totaleNazioni, forcedMalusCount } = gameData;
     let sessionEarned = []; 
     let storicoAggiornato = false;
 
@@ -119,10 +121,20 @@ window.checkBadges = function(gameData) {
         let info = BADGE_INFO[id];
         if (!info) return; 
 
-        let targetCache = isSandbox ? (JSON.parse(localStorage.getItem('geoQuizBadges_L' + currentLevel)) || {}) : userBadges;
+        // 1. Salvataggio isolato per il singolo livello (vale per TUTTI i livelli)
+        let lvlKey = 'geoQuizBadges_L' + currentLevel;
+        let lvlCache = JSON.parse(localStorage.getItem(lvlKey)) || {};
+        let oldLvlRec = lvlCache[id];
+        let oldLvlVal = typeof oldLvlRec === 'object' && oldLvlRec !== null ? oldLvlRec.valore : oldLvlRec;
+        let currentLvlBest = oldLvlVal !== undefined ? oldLvlVal : (isInverse ? 9999 : 0);
 
-        // Estrazione del vecchio valore (che ora potrebbe essere un oggetto)
-        let oldRecord = targetCache[id];
+        if ((!isInverse && rawValue > currentLvlBest) || (isInverse && rawValue < currentLvlBest)) {
+            lvlCache[id] = extraData ? { valore: rawValue, extra: extraData } : rawValue;
+            localStorage.setItem(lvlKey, JSON.stringify(lvlCache));
+        }
+
+        // 2. Calcolo tag "NUOVO" e aggiornamento Medagliere Globale
+        let oldRecord = isSandbox ? oldLvlRec : userBadges[id];
         let oldVal = typeof oldRecord === 'object' && oldRecord !== null ? oldRecord.valore : oldRecord;
         let oldTier = 0;
 
@@ -139,25 +151,14 @@ window.checkBadges = function(gameData) {
             }
         }
 
-        let isNewTier = false;
-        if (tier > oldTier) isNewTier = true;
+        let isNewTier = (tier > oldTier);
 
-        let currentBest = oldVal !== undefined ? oldVal : (isInverse ? 9999 : 0);
-        let updated = false;
-        
-        if ((!isInverse && rawValue > currentBest) || (isInverse && rawValue < currentBest)) {
-            // Se c'è un extraData (es. il nome della nazione), salva l'oggetto completo
-            if (extraData) {
-                targetCache[id] = { valore: rawValue, extra: extraData };
-            } else {
-                targetCache[id] = rawValue;
+        if (!isSandbox) {
+            let currentBest = oldVal !== undefined ? oldVal : (isInverse ? 9999 : 0);
+            if ((!isInverse && rawValue > currentBest) || (isInverse && rawValue < currentBest)) {
+                userBadges[id] = extraData ? { valore: rawValue, extra: extraData } : rawValue;
+                storicoAggiornato = true;
             }
-            updated = true;
-        }
-
-        if (updated) {
-            if (isSandbox) localStorage.setItem('geoQuizBadges_L' + currentLevel, JSON.stringify(targetCache));
-            else storicoAggiornato = true;
         }
         
         sessionEarned.push({ id, tier, motivo, isNewTier }); 
@@ -247,6 +248,13 @@ window.checkBadges = function(gameData) {
     // LUCIDO
     if ([1, 2, 3, 7].includes(currentLevel) && !hasDejavu && domandeTotali >= 50) {
         assegnaTier('lucido', 1, 4, "Nessun malus dejavu in 50+ domande");
+    }
+
+    // OVERBOOKING
+    if ([1, 2, 3, 5, 7].includes(currentLevel) && forcedMalusCount) {
+        if (forcedMalusCount >= 5) assegnaTier('overbooking', forcedMalusCount, 3, "Malus inevitabile 5 volte in partita");
+        else if (forcedMalusCount >= 2) assegnaTier('overbooking', forcedMalusCount, 2, "Malus inevitabile 2 volte in partita");
+        else if (forcedMalusCount >= 1) assegnaTier('overbooking', forcedMalusCount, 1, "Malus inevitabile in partita");
     }
 
     // SECONDA CASA, BLACKLIST, HUB, ROTTA, PENDOLARE

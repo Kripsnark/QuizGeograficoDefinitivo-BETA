@@ -116,6 +116,7 @@ let bestStreakOneLife = 0;
 let fotofinishCount = 0;
 let grazieRicevuteCount = 0;
 let dejavuPenalties = 0;
+let forcedMalusCount = 0;
 
 let timerState = "stopped"; 
 let readingTimeout = null;
@@ -530,7 +531,7 @@ window.startRecuperoGame = function() {
             homeBtn.style.display = "none"; 
             
             vite = 3; esatte = 0; punteggio = 0; prossimoCuore = 750;
-            currentStreak = 0; bestStreak = 0; fotofinishCount = 0; grazieRicevuteCount = 0; dejavuPenalties = 0;
+            currentStreak = 0; bestStreak = 0; fotofinishCount = 0; grazieRicevuteCount = 0; dejavuPenalties = 0; forcedMalusCount = 0;
             currentStreakOneLife = 0; bestStreakOneLife = 0;
             erroriCommessi = []; comboInserted = []; nazioniUsate = [];
             logQuestionCounter = 0; 
@@ -2599,11 +2600,13 @@ function processaRisposta() {
             }
             if (isLazy) {
                 puntiGuadagnati = Math.floor(puntiGuadagnati / 2);
-        	badgeText += "⚠️ DÉJÀ VU! (Malus pigrizia)<br>";
-           	badgeBorder = "#ff9800";
-          	dejavuPenalties++;
-       	    }
-        }
+                badgeText += "⚠️ DÉJÀ VU! (Malus pigrizia)<br>";
+                badgeBorder = "#ff9800";
+                dejavuPenalties++;
+                if (currentTurnData.validSiglas && currentTurnData.validSiglas.length > 0 && currentTurnData.validSiglas.every(s => nazioniUsate.includes(s))) {
+                    forcedMalusCount++; }
+                }
+            }
         
         punteggio += puntiGuadagnati;
 
@@ -2781,7 +2784,9 @@ function eseguiValidazioneMultipla(isTimeout = false) {
         } else allCorrect = false; 
     }
 
-    matchedCountriesInfos.forEach(info => {
+    let allAlreadyUsed = (currentTurnData.validSiglas && currentTurnData.validSiglas.length > 0 && currentTurnData.validSiglas.every(s => nazioniUsate.includes(s)));
+
+	matchedCountriesInfos.forEach(info => {
         nazioniDigitateCount[info.matchedCountry.sigla] = (nazioniDigitateCount[info.matchedCountry.sigla] || 0) + 1;
     });
 
@@ -2871,6 +2876,7 @@ function eseguiValidazioneMultipla(isTimeout = false) {
             badgeText += `⚠️ DÉJÀ VU su ${lazyNames.join(", ")} (-50%)<br>`; 
             if (!isGrazia && audaceNames.length === 0) badgeBorder = "#ff9800"; 
             dejavuPenalties++;
+	    if (allAlreadyUsed) forcedMalusCount++;
             }
         }
         
@@ -3250,6 +3256,7 @@ gestisciDebito(false);
                     cuori: Math.floor(punteggio / 750),
                     domandeTotali: logQuestionCounter,
                     hasDejavu: (dejavuPenalties > 0),
+		    forcedMalusCount: forcedMalusCount,
                     erroriTotali: erroriCommessi.length,
                     bestStreakOneLife: bestStreakOneLife,
                     punteggio: punteggio,
@@ -3885,7 +3892,7 @@ if (SpeechRecognition) {
     assistantRec = new SpeechRecognition();
     assistantRec.lang = 'it-IT';
     assistantRec.continuous = true;
-    assistantRec.interimResults = false;
+    assistantRec.interimResults = true;
 
     try {
         if (SpeechGrammarList) {
@@ -3948,7 +3955,30 @@ if (SpeechRecognition) {
             }
         }
         
-        // INTERCETTAZIONE MENU PRINCIPALE E LIVELLO SEGRETO
+        let isFinal = event.results[currentIdx].isFinal;
+        if (!isFinal) {
+            // In ascolto in diretta: aggancia SOLO risposte valide e nuove durante il turno attivo
+            let inputElTemp = document.getElementById("answer-input");
+            let inPartita = document.getElementById("start-screen").style.display === "none"
+                && inputElTemp && !inputElTemp.disabled
+                && document.getElementById("next-btn").style.display !== "block"
+                && document.getElementById("continua-btn").style.display !== "block"
+                && !window.isTransitioning;
+
+            if (!inPartita || !parolaDetta) return;
+
+            // Se è già nella combo corrente, aspetta la frase finale (es. "Guinea" -> "Guinea-Bissau")
+            if (comboInserted.map(s => s.toLowerCase()).includes(parolaDetta)) return;
+
+            let testRes = checkSingleAnswer(parolaDetta, currentTurnData, currentLevel);
+            if (testRes.isCorrect) {
+                inputElTemp.value = parolaDetta;
+                processaRisposta();
+            }
+            return;
+        }
+
+	// INTERCETTAZIONE MENU PRINCIPALE E LIVELLO SEGRETO
         if (document.getElementById("start-screen").style.display !== "none") {
             if (parolaDetta.includes("senza mani") || parolaDetta.includes("livello senza mani")) {
                 parla("Livello segreto attivato. Nessuna distrazione visiva.", function() {
@@ -4052,7 +4082,7 @@ if (SpeechRecognition) {
             // Riavvio ISTANTANEO E SILENZIOSO (per dare tempo extra anche nel menu)
             setTimeout(() => {
                 try { assistantRec.start(); } catch(e) {}
-            }, 10);
+            }, 250);
         } else {
             // Spegnimento effettivo se usciamo dalla partita
             if(inputEl && inputEl.placeholder === "🎤 In ascolto...") inputEl.placeholder = "Scrivi la risposta...";
@@ -4255,7 +4285,7 @@ if (!window.voiceHooksAdded) {
                 else {
                     if (badgeTesto.includes("fotofinish")) frasiExtra.push("Salvo al fotofinisc.");
                     if (badgeTesto.includes("audacia")) frasiExtra.push("Bonus audacia, punti raddoppiati.");
-                    if (badgeTesto.includes("pigrizia") || badgeTesto.includes("déjà vu")) frasiExtra.push("Déjà vu, punteggio dimezzato.");
+                    if (badgeTesto.includes("pigrizia") || badgeTesto.includes("déjà vu")) frasiExtra.push("Punteggio dimezzato per pigrizia.");
                 }
                 
                 if (badgeTesto.includes("vita extra")) frasiExtra.push("Hai guadagnato una vita.");
@@ -4296,9 +4326,13 @@ if (!window.voiceHooksAdded) {
         
         origProcessaRisposta(); 
         
-        if (voiceModeActive) {
-            if (window.pendingVictory) {
-                setTimeout(() => parla("Straordinario, hai vinto!"), 200);
+        if (window.pendingVictory) {
+                window.isTransitioning = true;
+                setTimeout(() => {
+                    parla("Straordinario, hai vinto!", function() {
+                        setTimeout(() => nextTurnMulti(), 800);
+                    });
+                }, 200);
                 return;
             }
             
@@ -4329,7 +4363,7 @@ if (!window.voiceHooksAdded) {
                 } else {
                     if (badgeTesto.includes("fotofinish")) frasiExtra.push("Salvo al fotofinisc.");
                     if (badgeTesto.includes("audacia")) frasiExtra.push("Bonus audacia, punti raddoppiati.");
-                    if (badgeTesto.includes("pigrizia") || badgeTesto.includes("déjà vu")) frasiExtra.push("Déjà vu, punteggio dimezzato.");
+                    if (badgeTesto.includes("pigrizia") || badgeTesto.includes("déjà vu")) frasiExtra.push("Punteggio dimezzato per pigrizia.");
                 }
                 
                 if (badgeTesto.includes("vita extra")) frasiExtra.push("Hai guadagnato una vita.");
