@@ -432,6 +432,9 @@ window.renderRecordTab = function(tabName) {
         if (statsByLevel[7] && statsByLevel[7].plays > 0) {
             visibleLevels.push(7);
         }
+        if (statsByLevel[9] && statsByLevel[9].plays > 0) {
+            visibleLevels.push(9);
+        }
 
         html += `
         <div style="display:flex; gap:5px; margin-bottom:10px; flex-wrap:wrap; justify-content:center;">
@@ -451,9 +454,12 @@ window.renderRecordTab = function(tabName) {
         if (recentGamesHistory[7] && recentGamesHistory[7].length > 0) {
             visibleLogs.push(7);
         }
+        if (recentGamesHistory[9] && recentGamesHistory[9].length > 0) {
+            visibleLogs.push(9);
+        }
 
         visibleLogs.forEach(lvl => {
-            let lvlName = lvl === 0 ? "Livello 0" : (lvl === 5 ? "Personalizzata" : (lvl === 6 ? "Morte Improvvisa" : (lvl === 7 ? "Livello 7 (Segreto)" : "Livello " + lvl)));
+            let lvlName = lvl === 0 ? "Livello 0" : (lvl === 5 ? "Personalizzata" : (lvl === 6 ? "Morte Improvvisa" : (lvl === 7 ? "Livello 7 (Segreto)" : (lvl === 9 ? "Livello 9 (Senza Limiti)" : "Livello " + lvl))));
             html += `<h3 style='color:#ffd700; border-bottom:1px solid #444; padding-bottom:3px; margin-top:10px; font-size:14px;'>${lvlName}</h3>`;
             
             if (!recentGamesHistory[lvl] || recentGamesHistory[lvl].length === 0) {
@@ -487,7 +493,7 @@ window.renderRecordTab = function(tabName) {
 }
 
 window.switchLevelTab = function(lvl) {
-    for(let i=0; i<=7; i++) {
+    for(let i=0; i<=9; i++) {
         let btn = document.getElementById(`lvl-btn-${i}`);
         if(btn) { btn.style.background = (i===lvl) ? "#ffd700" : "#2a2a2a"; btn.style.color = (i===lvl) ? "#121212" : "#ccc"; }
     }
@@ -550,7 +556,7 @@ window.switchLevelTab = function(lvl) {
         html += `</div>`;
 
     } else {
-        if (lvl > 0 && lvl !== 5) {
+        if (lvl > 0 && lvl !== 5 && lvl !== 9) {
             let maxTarget = 10000;
             let targetLabel = "Leggenda (10.000 pt)";
             
@@ -617,7 +623,8 @@ window.switchLevelTab = function(lvl) {
             5: ['veterano', 'maratoneta', 'inarrestabile', 'scheggia', 'fotofinish', 'grazia', 'esploratore_esotico', 'cecchino', 'lucido', 'overbooking', 'infallibile'],
             6: ['scheggia', 'highlander', 'artificiere', 'sangue_freddo', 'decollo_fallito'],
             7: ['veterano', 'maratoneta', 'inarrestabile', 'scheggia', 'infermiere', 'fenice', 'cecchino', 'lucido', 'overbooking', 'secondacasa', 'blacklist', 'hub', 'infallibile', 'conquistatore', 'cyborg', 'sestosenso', 'magellano', 'pendolare', 'rotta'],
-            8: ['vendicatore']
+            8: ['vendicatore'],
+            9: ['veterano', 'maratoneta', 'inarrestabile', 'scheggia', 'fenice', 'lucido', 'overbooking', 'secondacasa', 'blacklist', 'hub', 'cyborg']
         };
 
         // Legge ESCLUSIVAMENTE i trofei sbloccati in questo specifico livello
@@ -625,7 +632,7 @@ window.switchLevelTab = function(lvl) {
         let expectedBadges = badgesByLevel[lvl] || [];
 
         // Aggiunge in automatico i 32 Trofei Regionali nei livelli abilitati
-        if ([1, 2, 3, 4, 5, 7].includes(lvl) && typeof CONQUISTE_AREE !== 'undefined') {
+        if ([1, 2, 3, 4, 5, 7, 9].includes(lvl) && typeof CONQUISTE_AREE !== 'undefined') {
             expectedBadges = [...expectedBadges, ...Object.values(CONQUISTE_AREE).map(a => a.id)];
         }
 
@@ -639,7 +646,7 @@ window.switchLevelTab = function(lvl) {
                 let count = typeof recordItem === 'object' && recordItem !== null ? recordItem.valore : recordItem;
                 let extra = typeof recordItem === 'object' && recordItem !== null ? recordItem.extra : null;
                 
-                let isUnlocked = count !== undefined && count !== 0 && count !== 9999;
+                let isUnlocked = count !== undefined && (info.isInverse ? count !== 9999 : count !== 0);
                 
                 if (!isUnlocked) return;
 

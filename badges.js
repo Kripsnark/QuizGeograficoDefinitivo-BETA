@@ -33,7 +33,7 @@ const SVG_ICONS = {
 
 const BADGE_INFO = {
     veterano: { title: "Passaporto Pieno", flavor: "Riempi il passaporto di timbri.", req: "Gioca un alto numero di domande totali in una partita.", tiers: [36, 80, 150] },
-    maratoneta: { title: "Millemiglia", flavor: "Viaggi in continuazione senza stancarti.", req: "Accumula risposte esatte in una singola partita.", tiers: [16, 31, 61] },
+    maratoneta: { title: "Millemiglia", flavor: "Viaggi in continuazione senza stancarti.", req: "Accumula risposte esatte in una singola partita.", tiers: [15, 30, 60] },
     inarrestabile: { title: "Senza Scalo", flavor: "Un volo diretto lunghissimo.", req: "Mantieni una lunga serie di risposte esatte consecutive in una partita.", tiers: [15, 30, 50] },
     scheggia: { title: "Teletrasporto", flavor: "Non usi l'aereo, ti teletrasporti.", req: "Mantieni un tempo medio di risposta fulmineo a fine partita.", tiers: [15, 10, 5], isInverse: true },
     infermiere: { title: "Assicurazione di Viaggio", flavor: "Copertura perfetta per gli imprevisti.", req: "Accumula cuori extra totalizzando punti in una partita.", tiers: [3, 5, 10] },
@@ -81,7 +81,6 @@ const CONQUISTE_AREE = {
     "caucaso": { id: "area_caucaso", title: "Signore delle Montagne", flavor: "Hai domato le cime inespugnabili d'oriente.", req: "Nomina tutte le nazioni del Caucaso in una singola partita." },
     "medio oriente": { id: "area_medioriente", title: "Sultano Supremo", flavor: "Sovrano assoluto della mezzaluna fertile.", req: "Nomina tutte le nazioni del Medio Oriente in una singola partita." },
     "penisola arabica": { id: "area_arabia", title: "Emiro Assoluto", flavor: "Controlla ogni duna della Penisola Arabica.", req: "Nomina tutte le nazioni della Penisola Arabica in una singola partita." },
-    "penisola scandinava": { id: "area_scandinavia", title: "Jarl del Nord", flavor: "Le gelide terre vichinghe ti appartengono.", req: "Nomina tutte le nazioni della Penisola Scandinava in una singola partita." },
     "penisola iberica": { id: "area_iberica", title: "Conquistador", flavor: "Padrone incontrastato oltre le Colonne d'Ercole.", req: "Nomina tutte le nazioni della Penisola Iberica in una singola partita." },
     "penisola indocinese": { id: "area_indocina", title: "Re del Mekong", flavor: "Signore delle antiche valli orientali.", req: "Nomina tutte le nazioni della Penisola Indocinese in una singola partita." },
     "subcontinente indiano": { id: "area_india", title: "Maharaja", flavor: "Sovrano indiscusso delle Indie.", req: "Nomina tutte le nazioni del Subcontinente Indiano in una singola partita." },
@@ -94,7 +93,8 @@ const CONQUISTE_AREE = {
     "africa meridionale": { id: "area_africasud", title: "Re Zulu", flavor: "Guerriero supremo delle terre del sud.", req: "Nomina tutte le nazioni dell'Africa Meridionale in una singola partita." },
     "africa centrale": { id: "area_africacentro", title: "Signore dell'Equatore", flavor: "Padrone assoluto del cuore selvaggio del continente.", req: "Nomina tutte le nazioni dell'Africa Centrale in una singola partita." },
     "corno d'africa": { id: "area_corno", title: "Negus dei Re", flavor: "Sovrano dei grandi altopiani e del mar Rosso.", req: "Nomina tutte le nazioni del Corno d'Africa in una singola partita." },
-    "golfo di guinea": { id: "area_guinea", title: "Oba del Benin", flavor: "Signore indiscusso delle ricche coste d'avorio.", req: "Nomina tutte le nazioni del Golfo di Guinea in una singola partita." }
+    "golfo di guinea": { id: "area_guinea", title: "Oba del Benin", flavor: "Signore indiscusso delle ricche coste d'avorio.", req: "Nomina tutte le nazioni del Golfo di Guinea in una singola partita." },
+    "europa settentrionale": { id: "area_scandinavia", title: "Jarl del Nord", flavor: "Le gelide terre del nord ti appartengono.", req: "Nomina tutte le nazioni dell'Europa Settentrionale in una singola partita." },
 };
 
 const SVG_CORONA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="2 20 22 20 20 6 16 11 12 4 8 11 4 6 2 20"></polygon></svg>`;
@@ -113,7 +113,7 @@ window.checkBadges = function(gameData) {
 
     // Aggiunto parametro "extraData" per salvare il nome della nazione
     const assegnaTier = (id, rawValue, tier, motivo, isInverse = false, extraData = null) => {
-        let isSandbox = [0, 5, 6, 8].includes(currentLevel);
+        let isSandbox = [0, 5, 6, 8, 9].includes(currentLevel);
         if (isSandbox && ['vendicatore', 'highlander', 'artificiere', 'sangue_freddo', 'decollo_fallito'].includes(id)) {
             isSandbox = false; 
         }
@@ -138,7 +138,7 @@ window.checkBadges = function(gameData) {
         let oldVal = typeof oldRecord === 'object' && oldRecord !== null ? oldRecord.valore : oldRecord;
         let oldTier = 0;
 
-        if (oldVal !== undefined && oldVal !== 9999 && oldVal !== 0) {
+        if (oldVal !== undefined && (isInverse ? oldVal !== 9999 : oldVal !== 0)) {
             if (info.isSpecial) oldTier = 4;
             else if (isInverse) {
                 if (oldVal <= info.tiers[2]) oldTier = 3;
@@ -165,28 +165,28 @@ window.checkBadges = function(gameData) {
     };
 
     // VETERANO
-    if ([1, 2, 3, 4, 7].includes(currentLevel)) {
+    if ([1, 2, 3, 4, 5, 7, 9].includes(currentLevel)) {
         if (domandeTotali >= 150) assegnaTier('veterano', domandeTotali, 3, "Giocate 150 domande");
         else if (domandeTotali >= 80) assegnaTier('veterano', domandeTotali, 2, "Giocate 80 domande");
         else if (domandeTotali > 35) assegnaTier('veterano', domandeTotali, 1, "Giocate almeno 35 domande");
     }
 
     // MARATONETA
-    if ([1, 2, 3, 4, 5, 7].includes(currentLevel)) {
+    if ([1, 2, 3, 4, 5, 7, 9].includes(currentLevel)) {
         if (esatte >= 60) assegnaTier('maratoneta', esatte, 3, "Superate le 60 risposte");
         else if (esatte >= 30) assegnaTier('maratoneta', esatte, 2, "Superate le 30 risposte");
         else if (esatte >= 15) assegnaTier('maratoneta', esatte, 1, "Superate le 15 risposte");
     }
 
     // INARRESTABILE
-    if ([0, 1, 2, 3, 4, 5, 7].includes(currentLevel)) {
+    if ([0, 1, 2, 3, 4, 5, 7, 9].includes(currentLevel)) {
         if (bestStreak >= 50) assegnaTier('inarrestabile', bestStreak, 3, "Serie di 50 risposte");
         else if (bestStreak >= 30) assegnaTier('inarrestabile', bestStreak, 2, "Serie di 30 risposte");
         else if (bestStreak >= 15) assegnaTier('inarrestabile', bestStreak, 1, "Serie di 15 risposte");
     }
 
     // SCHEGGIA
-    if ([0, 1, 2, 3, 4, 5, 6, 7].includes(currentLevel) && esatte >= 10 && avgTime > 0) {
+    if ([0, 1, 2, 3, 4, 5, 6, 7, 9].includes(currentLevel) && esatte >= 10 && avgTime > 0) {
         if (currentLevel === 0) {
             if (avgTime <= 1.5) assegnaTier('scheggia', avgTime, 3, "Tempo medio ≤ 1.5s (Lv0)", true);
             else if (avgTime <= 4) assegnaTier('scheggia', avgTime, 2, "Tempo medio ≤ 4s (Lv0)", true);
@@ -206,7 +206,7 @@ window.checkBadges = function(gameData) {
     }
     
     // FENICE
-    if ([0, 1, 2, 3, 4, 7].includes(currentLevel)) {
+    if ([0, 1, 2, 3, 4, 7, 9].includes(currentLevel)) {
         if (bestStreakOneLife >= 10) assegnaTier('fenice', bestStreakOneLife, 3, "Serie di 10 con 1 sola vita");
         else if (bestStreakOneLife >= 5) assegnaTier('fenice', bestStreakOneLife, 2, "Serie di 5 con 1 sola vita");
         else if (bestStreakOneLife >= 3) assegnaTier('fenice', bestStreakOneLife, 1, "Serie di 3 con 1 sola vita");
@@ -246,19 +246,19 @@ window.checkBadges = function(gameData) {
     }
 
     // LUCIDO
-    if ([1, 2, 3, 7].includes(currentLevel) && !hasDejavu && domandeTotali >= 50) {
+    if ([1, 2, 3, 5, 7, 9].includes(currentLevel) && !hasDejavu && domandeTotali >= 50) {
         assegnaTier('lucido', 1, 4, "Nessun malus dejavu in 50+ domande");
     }
 
     // OVERBOOKING
-    if ([1, 2, 3, 5, 7].includes(currentLevel) && forcedMalusCount) {
+    if ([1, 2, 3, 5, 7, 9].includes(currentLevel) && forcedMalusCount) {
         if (forcedMalusCount >= 5) assegnaTier('overbooking', forcedMalusCount, 3, "Malus inevitabile 5 volte in partita");
         else if (forcedMalusCount >= 2) assegnaTier('overbooking', forcedMalusCount, 2, "Malus inevitabile 2 volte in partita");
         else if (forcedMalusCount >= 1) assegnaTier('overbooking', forcedMalusCount, 1, "Malus inevitabile in partita");
     }
 
     // SECONDA CASA, BLACKLIST, HUB, ROTTA, PENDOLARE
-    if ([1, 2, 3, 4, 7].includes(currentLevel)) {
+    if ([1, 2, 3, 4, 7, 9].includes(currentLevel)) {
         
         // Funzione per estrarre la sigla e convertirla in Nome Nazione
         let estraiNome = (nazioniCountObj, maxVal) => {
@@ -284,7 +284,7 @@ window.checkBadges = function(gameData) {
         else if (maxBlacklist >= 4) assegnaTier('blacklist', maxBlacklist, 1, "Nazione ignorata 4 volte", false, topIgnorataNome);
 
         if (top1UsataVal >= 5 && top1UsataVal >= (top1IgnorataVal * 2)) {
-            assegnaTier('hub', 1, 3, "Top 1 usata DOPPIA rispetto alla Top 1 ignorata", false, topUsataNome);
+            assegnaTier('hub', 1, 4, "Top 1 usata DOPPIA rispetto alla Top 1 ignorata", false, topUsataNome);
         }
 
         // Estrazione nomi per le serie storiche (Pendolare e Rotta)
@@ -304,7 +304,7 @@ window.checkBadges = function(gameData) {
 
         let strRotta = topRottaNome ? `Nazione ignorata in 15 partite consecutive (${topRottaNome})` : "Nazione ignorata in 15 partite consecutive";
         if (maxRotta >= 15) {
-            assegnaTier('rotta', 1, 3, strRotta, false, topRottaNome);
+            assegnaTier('rotta', 1, 4, strRotta, false, topRottaNome);
         }
 
         let strPend20 = topPendolareNome ? `Nazione usata in 20 partite consecutive (${topPendolareNome})` : "Nazione usata in 20 partite consecutive";
@@ -316,13 +316,17 @@ window.checkBadges = function(gameData) {
         else if (maxPendolare >= 3) assegnaTier('pendolare', maxPendolare, 1, strPend3, false, topPendolareNome);
     }
     
-    // TROFEI REGIONALI (Aree): L1, L2, L3, L4, L5, L7
-    if ([1, 2, 3, 4, 5, 7].includes(currentLevel)) {
+    // TROFEI REGIONALI (Aree): L1, L2, L3, L4, L5, L7, L9
+    if ([1, 2, 3, 4, 5, 7, 9].includes(currentLevel)) {
         if (gameData.nazioniDigitate && gameData.nazioniDigitate.length > 0) {
             let sigleGiocate = gameData.nazioniDigitate.map(s => s.toLowerCase());
             for (let areaKey in CONQUISTE_AREE) {
                 let dataArea = CONQUISTE_AREE[areaKey];
-                let nazioniInArea = globalDb.filter(c => c.aree && c.aree.some(a => a.toLowerCase() === areaKey));
+                let nazioniInArea = globalDb.filter(c => c.aree && c.aree.some(a => {
+                    let al = a.toLowerCase();
+                    if (areaKey === 'americhe') return al === 'nord america' || al === 'sud america';
+                    return al === areaKey;
+                }));
                 if (nazioniInArea.length > 1) {
                     let conquistata = nazioniInArea.every(c => sigleGiocate.includes(c.sigla.toLowerCase()));
                     if (conquistata) assegnaTier(dataArea.id, 1, 4, dataArea.flavor);
@@ -350,19 +354,21 @@ window.checkBadges = function(gameData) {
 
     // CONQUISTATORE (Esploratore): L0, L1, L2, L3, L4, L7
     if ([0, 1, 2, 3, 4, 7].includes(currentLevel) && isVictory) {
-        let winsAttuali = (userBadges.conquistatore || 0);
+        let oldRec = userBadges.conquistatore;
+        let winsAttuali = (typeof oldRec === 'object' && oldRec !== null) ? (oldRec.valore || 0) : (oldRec || 0);
+        let nuoveVittorie = winsAttuali + 1;
         let tierConq = 0;
         let motivoConq = "";
         
-        if (winsAttuali + 1 >= 10) { tierConq = 3; motivoConq = "10 Vittorie Assolute"; }
-        else if (winsAttuali + 1 >= 3) { tierConq = 2; motivoConq = "3 Vittorie Assolute"; }
+        if (nuoveVittorie >= 10) { tierConq = 3; motivoConq = "10 Vittorie Assolute"; }
+        else if (nuoveVittorie >= 3) { tierConq = 2; motivoConq = "3 Vittorie Assolute"; }
         else { tierConq = 1; motivoConq = "Prima Vittoria Assoluta"; }
         
-        assegnaTier('conquistatore', 1, tierConq, motivoConq, false, true);
+        assegnaTier('conquistatore', nuoveVittorie, tierConq, motivoConq, false, null);
     }
 
-    // CYBORG (Autopilota): L3, L4, L7
-    if ([3, 4, 7].includes(currentLevel)) {
+    // CYBORG (Autopilota): L3, L4, L7, L9
+    if ([3, 4, 7, 9].includes(currentLevel)) {
         let hasInarrestabileOro = bestStreak >= 50;
         let hasScheggiaOro = (esatte >= 10 && avgTime > 0 && ((currentLevel === 0 && avgTime <= 2.5) || (currentLevel !== 0 && avgTime <= 5)));
         if (hasInarrestabileOro && hasScheggiaOro) {
@@ -455,7 +461,7 @@ window.showBadgeDetails = function(badgeId) {
     let count = typeof rawRecord === 'object' && rawRecord !== null ? rawRecord.valore : rawRecord;
     let extra = typeof rawRecord === 'object' && rawRecord !== null ? rawRecord.extra : null;
 
-    let isUnlocked = count !== undefined && count !== 0 && count !== 9999;
+    let isUnlocked = count !== undefined && (info.isInverse ? count !== 9999 : count !== 0);
     
     if (info.isSecret && !isUnlocked) return; 
     

@@ -138,6 +138,12 @@ let recentTargets = [];
 let logQuestionCounter = 0;
 let totalActiveTime = 0;
 
+// --- VARIABILI CRONOMETRO LIVELLO 9 (SENZA LIMITI) ---
+let l9TimerStart = null;
+let l9PausedMs = 0;
+let l9PauseStartedAt = null;
+let l9Interval = null;
+
 // --- GESTIONE PWA E TOUCH ---
 window.addEventListener('popstate', function(event) {
     if (document.getElementById("game-over-screen").style.display === "flex") {
@@ -322,6 +328,7 @@ window.checkAutoSave = function() {
                       state.currentLevel === 6 ? "6 (Morte Improvvisa)" :
                       state.currentLevel === 7 ? "7 (Senza Mani)" :
                       state.currentLevel === 8 ? "🎯 Recupero Debiti" :
+		      state.currentLevel === 9 ? "9 (Senza Limiti)" :
                       "Livello " + state.currentLevel;
         let vDisp = state.currentLevel === 8 ? "∞" : state.vite;
         let html = `
@@ -343,8 +350,10 @@ window.checkAutoSave = function() {
             // Se è il Livello 7 Segreto, usa il bacino di Nazioni del Livello 2
             if (lvl === 7) {
                 levelDb = globalDb.filter(n => n.livello <= 2);
+            } else if (lvl === 9) {
+                levelDb = [...globalDb];
             } else {
-            levelDb = globalDb.filter(n => n.livello <= (lvl === 0 ? 2 : (lvl === 5 ? 3 : lvl))); 
+                levelDb = globalDb.filter(n => n.livello <= (lvl === 0 ? 2 : (lvl === 5 ? 3 : lvl)));
             }
 
             vite = 3; 
@@ -502,8 +511,9 @@ window.startRecuperoGame = function() {
         function resetGame() {
             clearAutoSave();
             debugGameLog = ""; 
-            clearTimeout(actionTimeout); 
+            clearTimeout(actionTimeout);
             stopTimer();
+            fermaCronometroL9();
             document.body.style.overscrollBehavior = "auto"; 
             
             inputEl.disabled = false;    
@@ -540,6 +550,7 @@ window.startRecuperoGame = function() {
             endlessVittoriaSbloccata = false;
             window.pendingVictory = false;
             window.pendingDefeat = false;
+	    window.audaceNamesCount = 0;
             nextBtn.innerText = "PROSSIMA DOMANDA ➔";
             
             document.getElementById("ritirati-btn").style.display = "none";
@@ -722,6 +733,9 @@ if (btnVendetta) {
             } else if (currentLevel === 7) {
                 // IL LIVELLO SEGRETO "SENZA MANI" (Tutti i formati testuali del Livello 2)
                 availableFormats = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12];
+            } else if (currentLevel === 9) {
+                // LIVELLO 9 "SENZA LIMITI": solo deduzione (esclusi formati diretti 0, 1, 9, 10)
+                availableFormats = [2, 3, 4, 5, 6, 7, 8, 11, 12];
             } else if (currentLevel === 6) {
                 availableFormats = [configL6.formato]; 
             } else if (currentLevel === 5) {
@@ -1282,7 +1296,7 @@ td.buildQuestionText = (num) => {
 	    let tempValid = getValidAnswersArray(td, currentLevel);
             
             let isMitragliatrice = (currentLevel === 4) || (currentLevel === 5 && customConfig.maxCombo > 2);
-            let isCecchino = (currentLevel === 3) || (currentLevel === 5 && customConfig.maxCombo <= 2);
+            let isCecchino = (currentLevel === 3 || currentLevel === 9) || (currentLevel === 5 && customConfig.maxCombo <= 2);
             
             let maxNegs = 0;
             let negProb = 0;
@@ -1395,9 +1409,18 @@ td.buildQuestionText = (num) => {
                 return generateQuestion(); 
             }
 
-            if (tempValid.length === 0) return generateQuestion(); 
-            
+            if (tempValid.length === 0) return generateQuestion();
+
             getValidAnswersArray(td, currentLevel);
+
+            if (currentLevel === 9 && [2, 3, 6, 8, 11, 12].includes(td.format)) {
+                let tierSet = new Set();
+                td.validSiglas.forEach(s => {
+                    let node = globalDb.find(n => n.sigla === s);
+                    if (node) tierSet.add(node.livello);
+                });
+                if (tierSet.size < 2) return generateQuestion();
+            }
 
             let typeableSet = new Set();
             let isCapRequired = td.format === 0 || td.format === 6 || td.format === 10 || (td.format === 12 && td.f12AskCapital);
@@ -1944,6 +1967,7 @@ td.buildQuestionText = (num) => {
             if(timerState === "active") return;
             timerState = "active";
             clearTimeout(readingTimeout);
+	    clearInterval(mainTimerInterval);
             window.lastVibeSecond = null;
             
             timerBar.style.backgroundColor = "#4caf50";
@@ -2000,6 +2024,71 @@ td.buildQuestionText = (num) => {
             clearTimeout(readingTimeout);
             clearInterval(mainTimerInterval);
             timerContainer.style.display = "none";
+        }
+
+        // --- MOTORE PUNTEGGIO E CRONOMETRO LIVELLO 9 (SENZA LIMITI) ---
+        function getMoltiplicatoreRaritaL9(livello) {
+            if (livello === 3) return 2.0;
+            if (livello === 2) return 1.4;
+            return 1.0;
+        }
+
+        function getMoltiplicatoreTempoL9(sec) {
+            if (sec <= 5) return 2.0;
+            if (sec <= 20) return 2.0 - ((sec - 5) / 15) * 1.0;
+            if (sec <= 30) return 1.0;
+            if (sec <= 60) return 1.0 - ((sec - 30) / 30) * 0.5;
+            return 0.5;
+        }
+
+        function getElapsedL9() {
+            if (l9TimerStart === null) return 0;
+            let extraPause = l9PauseStartedAt !== null ? (Date.now() - l9PauseStartedAt) : 0;
+            return Math.max(0, (Date.now() - l9TimerStart - l9PausedMs - extraPause) / 1000);
+        }
+
+        function avviaDisplayL9() {
+            if (l9Interval) clearInterval(l9Interval);
+            timerContainer.style.display = "block";
+            timerBar.style.transition = "none";
+            const aggiornaBarra = () => {
+                let sec = getElapsedL9();
+                let mult = getMoltiplicatoreTempoL9(sec);
+                timerBar.style.width = (((mult - 0.5) / 1.5) * 100) + "%";
+                if (sec <= 5) {
+                    timerBar.style.backgroundColor = "#ffd700";
+                    timerStatus.innerText = `FRANCHIGIA (${sec.toFixed(0)}s) | x2.00`;
+                } else if (sec <= 20) {
+                    timerBar.style.backgroundColor = "#4caf50";
+                    timerStatus.innerText = `${sec.toFixed(0)}s | x${mult.toFixed(2)}`;
+                } else if (sec <= 30) {
+                    timerBar.style.backgroundColor = "#ff9800";
+                    timerStatus.innerText = `${sec.toFixed(0)}s | x1.00`;
+                } else {
+                    timerBar.style.backgroundColor = "#f44336";
+                    timerStatus.innerText = `${sec.toFixed(0)}s | x${mult.toFixed(2)}`;
+                }
+            };
+            aggiornaBarra();
+            l9Interval = setInterval(aggiornaBarra, 100);
+        }
+
+        function avviaCronometroL9() {
+            l9TimerStart = Date.now();
+            l9PausedMs = 0;
+            l9PauseStartedAt = null;
+            avviaDisplayL9();
+        }
+
+        function fermaCronometroL9() {
+            if (l9Interval) {
+                clearInterval(l9Interval);
+                l9Interval = null;
+            }
+            l9TimerStart = null;
+            l9PausedMs = 0;
+            l9PauseStartedAt = null;
+            if (currentLevel === 9) timerContainer.style.display = "none";
         }
 
         inputEl.addEventListener("input", function() {
@@ -2103,8 +2192,8 @@ td.buildQuestionText = (num) => {
             playTurn();
 
 	setTimeout(() => {
-            // Apre la tastiera per i L0-L5 manuali e per il L6. Mai nel L7 o col microfono acceso.
-            if (currentLevel === 6 || (!voiceModeActive && currentLevel <= 5)) {
+            // Apre la tastiera per i L0-L5 e L9 manuali, e per il L6. Mai nel L7 o col microfono acceso.
+            if (currentLevel === 6 || (!voiceModeActive && (currentLevel <= 5 || currentLevel === 9))) {
                 inputEl.focus();
                 inputEl.click();
             }
@@ -2121,6 +2210,7 @@ td.buildQuestionText = (num) => {
     debugGameLog += `-> ESITO [${surrTime}s] [0pti]: 🏳️ RESA\n\n`;
     
     if (currentLevel === 4 || currentLevel === 6 || (currentLevel === 5 && customConfig.timer)) stopTimer();
+    if (currentLevel === 9) fermaCronometroL9();
     
     vite--;
     currentStreak = 0;
@@ -2179,6 +2269,7 @@ gestisciDebito(false);
             }
 
             turnStartTime = Date.now();
+            if (currentLevel === 9) fermaCronometroL9();
             bandieraContainer.style.display = "none";
             
             eventBadge.style.display = "none";
@@ -2245,6 +2336,7 @@ gestisciDebito(false);
                     parla(testoDaLeggere, function() {
                         if (assistantRec && !isListening) innescaMicrofonoConDing();
                         if (timerState === "reading") activateMainTimer();
+                        if (currentLevel === 9 && l9TimerStart === null && !inputEl.disabled) avviaCronometroL9();
                     }, true);
                 }
             }
@@ -2295,13 +2387,25 @@ gestisciDebito(false);
                 timerStatus.innerText = `DEBITI RESIDUI: ${debiti.length} (Domanda ${safeCounter}/${window.maxTurniVendetta})`;
             } else if (useTimer) {
                 let mathTime = 15 * (currentTurnData.numReq + currentTurnData.numVariables - 1);
-                if (mathTime < 15) mathTime = 15; 
+                if (mathTime < 15) mathTime = 15;
                 startTimerSandboxOrL4(mathTime);
+            } else if (currentLevel === 9) {
+                timerContainer.style.display = "block";
+                if (voiceModeActive) {
+                    if (l9TimerStart === null) {
+                        timerBar.style.transition = "none";
+                        timerBar.style.width = "100%";
+                        timerBar.style.backgroundColor = "#2196f3";
+                        timerStatus.innerText = "ASCOLTA LA DOMANDA...";
+                    }
+                } else {
+                    avviaCronometroL9();
+                }
             } else {
                 timerContainer.style.display = "none";
             }
             
-            if(currentLevel === 5 || currentLevel === 7 || currentLevel === 8) document.getElementById("termina-custom-btn").style.display = "block";
+            if(currentLevel === 5 || currentLevel === 7 || currentLevel === 8 || currentLevel === 9) document.getElementById("termina-custom-btn").style.display = "block";
 
 	    let mcContainer = document.getElementById("mc-container");
             
@@ -2512,7 +2616,15 @@ function processaRisposta() {
         triggerVibration(30);
         playSound("esatto");
         if (useTimer) stopTimer();
-        
+        let l9Elapsed = 0;
+        let l9Base = 0;
+        let l9MultRarita = 1;
+        let l9MultTempo = 1;
+        if (currentLevel === 9) {
+            l9Elapsed = getElapsedL9();
+            fermaCronometroL9();
+        }
+
         let sigla = res.matchedCountry.sigla;
 
         // --- SALVATAGGIO SIGLA NELLA MEMORIA DEL DEBITO L8 ---
@@ -2542,7 +2654,7 @@ function processaRisposta() {
         }
 
         let lazyMargin = 2; 
-        let applyMalus = (currentLevel >= 1 && currentLevel <= 3) || currentLevel === 7 || (currentLevel === 5 && !customConfig.timer);
+        let applyMalus = (currentLevel >= 1 && currentLevel <= 3) || currentLevel === 7 || currentLevel === 9 || (currentLevel === 5 && !customConfig.timer);
         let isLazy = (applyMalus && nazioniUsate.includes(sigla) && currentTurnData.maxPossible > currentTurnData.numReq + lazyMargin);
         if (!nazioniUsate.includes(sigla)) nazioniUsate.push(sigla);
 
@@ -2581,6 +2693,11 @@ function processaRisposta() {
                     puntiGuadagnati = Math.round((maxP * multiplier) / 10) * 10;
                     if (puntiGuadagnati < 10) puntiGuadagnati = 10;
                 }
+            } else if (currentLevel === 9) {
+                l9Base = calcolaPuntiDomandaL1_3(currentTurnData.format, currentTurnData.maxPossible, currentTurnData.isComboInception);
+                l9MultRarita = getMoltiplicatoreRaritaL9(res.matchedCountry.livello);
+                l9MultTempo = getMoltiplicatoreTempoL9(l9Elapsed);
+                puntiGuadagnati = l9Base * l9MultRarita * l9MultTempo;
             } else {
                 // Modalità classica (Livelli 1, 2, 3, 7 e Livello 5 con Combo=1)
                 puntiGuadagnati = calcolaPuntiDomandaL1_3(currentTurnData.format, currentTurnData.maxPossible, currentTurnData.isComboInception);
@@ -2590,37 +2707,53 @@ function processaRisposta() {
         
         let badgeText = "";
         let badgeBorder = "#555";
-        let virtualLevel = currentLevel === 5 ? (customConfig.difficolta === 'facile' ? 1 : (customConfig.difficolta === 'medio' ? 2 : 3)) : currentLevel;
+        let virtualLevel = currentLevel === 5 ? (customConfig.difficolta === 'facile' ? 1 : (customConfig.difficolta === 'medio' ? 2 : 3)) : (currentLevel === 7 ? 2 : currentLevel);
 
         if (currentLevel !== 0 && currentLevel !== 8) {
             if (virtualLevel < 3 && res.matchedCountry.livello > virtualLevel) { 
                 puntiGuadagnati *= 2; 
                 badgeText += "⭐ OTTIMA SCELTA! (Bonus Audacia x2)<br>";
                 badgeBorder = "#ffd700";
+                window.audaceNamesCount = (window.audaceNamesCount || 0) + 1;
             }
             if (isLazy) {
-                puntiGuadagnati = Math.floor(puntiGuadagnati / 2);
+                puntiGuadagnati = (currentLevel === 9) ? (puntiGuadagnati * 0.5) : Math.floor(puntiGuadagnati / 2);
                 badgeText += "⚠️ DÉJÀ VU! (Malus pigrizia)<br>";
                 badgeBorder = "#ff9800";
                 dejavuPenalties++;
                 if (currentTurnData.validSiglas && currentTurnData.validSiglas.length > 0 && currentTurnData.validSiglas.every(s => nazioniUsate.includes(s))) {
-                    forcedMalusCount++; }
+                    forcedMalusCount++;
                 }
             }
-        
+            if (currentLevel === 9) {
+                puntiGuadagnati = Math.max(5, Math.round(puntiGuadagnati / 5) * 5);
+                badgeText += `⏱️ ${l9Elapsed.toFixed(1)}s (x${l9MultTempo.toFixed(2)}) | 🌍 L${res.matchedCountry.livello} (x${l9MultRarita.toFixed(1)})<br>`;
+            }
+        }
+
         punteggio += puntiGuadagnati;
 
         gestisciDebito(true);
 
-        debugGameLog += `-> ESITO [${actionTime}s] [${puntiGuadagnati}pti]: ✅ CORRETTO (Input: ` + inputStr + " -> Riconosciuto: " + res.matchedCountry.nome + ")\n\n";
+        if (currentLevel === 9) {
+            debugGameLog += `-> ESITO [${l9Elapsed.toFixed(1)}s calc | ${actionTime}s tot] [${puntiGuadagnati}pti | Base ${l9Base} x L${res.matchedCountry.livello}(${l9MultRarita}) x T(${l9MultTempo.toFixed(2)})${isLazy ? ' x0.5 déjà-vu' : ''}]: ✅ CORRETTO (Input: ${inputStr} -> Riconosciuto: ${res.matchedCountry.nome})\n\n`;
+        } else {
+            debugGameLog += `-> ESITO [${actionTime}s] [${puntiGuadagnati}pti]: ✅ CORRETTO (Input: ` + inputStr + " -> Riconosciuto: " + res.matchedCountry.nome + ")\n\n";
+        }
 
         let hasWon = (currentLevel === 6 && esatte >= levelDb.length) || (currentLevel === 1 && punteggio >= 2500) || (currentLevel === 2 && punteggio >= 3500);
         let isEndlessTrig = ((currentLevel === 3 || currentLevel === 4 || currentLevel === 7) && punteggio >= 10000 && !endlessVittoriaSbloccata) || (currentLevel === 0 && punteggio >= 1500 && !endlessVittoriaSbloccata);
         if (isEndlessTrig) endlessVittoriaSbloccata = true;
 
-        let currentMaxVite = customConfig.vite > 5 ? customConfig.vite : maxVite;
-        if (currentLevel !== 6 && !hasWon && punteggio >= prossimoCuore && vite < currentMaxVite) {
-            vite++; prossimoCuore += 750; 
+        let currentMaxVite = currentLevel === 9 ? 3 : (customConfig.vite > 5 ? customConfig.vite : maxVite);
+        if (currentLevel === 9) {
+            if (currentStreak > 0 && currentStreak % 15 === 0 && vite < 3) {
+                vite++;
+                badgeText += `❤️ +1 VITA EXTRA! (Serie ${currentStreak})<br>`;
+                badgeBorder = "#f44336";
+            }
+        } else if (currentLevel !== 6 && !hasWon && punteggio >= prossimoCuore && vite < currentMaxVite) {
+            vite++; prossimoCuore += 750;
             badgeText += "❤️ +1 VITA EXTRA!<br>";
             badgeBorder = "#f44336";
         }
@@ -2751,6 +2884,7 @@ function processaRisposta() {
 }
 
 function eseguiValidazioneMultipla(isTimeout = false) {
+    if (inputEl.disabled || document.getElementById("game-over-screen").style.display === "flex") return;
     totalActiveTimeMs += (Date.now() - turnStartTime);
     let useTimer = (currentLevel === 4 || currentLevel === 6 || (currentLevel === 5 && customConfig.timer));
     let pct = useTimer ? (activeTimeLeft / activeTimeTotal) * 100 : 100;
@@ -2865,7 +2999,11 @@ function eseguiValidazioneMultipla(isTimeout = false) {
             matchedCountriesInfos.forEach(info => {
                 let sigla = info.matchedCountry.sigla; let dName = capitalize(info.matchedCountry.nome); let p = pointsPerCountry;
                 if (isL5Relax && nazioniUsate.includes(sigla) && currentTurnData.maxPossible > currentTurnData.numReq + 2) { p = p / 2; lazyNames.push(dName); }
-                if (virtualLevel < 3 && info.matchedCountry.livello > virtualLevel) { p = p * 2; audaceNames.push(dName); }
+                if (virtualLevel < 3 && info.matchedCountry.livello > virtualLevel) {
+                    p = p * 2;
+                    audaceNames.push(dName);
+                    window.audaceNamesCount = (window.audaceNamesCount || 0) + 1;
+                }
                 if (!nazioniUsate.includes(sigla)) nazioniUsate.push(sigla); 
                 puntiRound += p;
             });
@@ -3009,6 +3147,7 @@ function eseguiValidazioneMultipla(isTimeout = false) {
     }
 }
         function failStandard(wrongInput) {
+            if (currentLevel === 9) fermaCronometroL9();
             let failTime = ((Date.now() - turnStartTime) / 1000).toFixed(1);
             debugGameLog += `-> ESITO [${failTime}s] [0pti]: ❌ ERRORE (Input: ` + (wrongInput || "Nessuno") + ")\n\n";
             vite--;
@@ -3143,7 +3282,7 @@ gestisciDebito(false);
             }
 
             let cuoriStringa = "";
-            let currentMaxVite = customConfig.vite > 5 ? customConfig.vite : maxVite;
+            let currentMaxVite = currentLevel === 9 ? 3 : (customConfig.vite > 5 ? customConfig.vite : maxVite);
             
             if (vite > 5) heartsEl.style.fontSize = "16px";
             else heartsEl.style.fontSize = "26px";
@@ -3253,7 +3392,7 @@ gestisciDebito(false);
                     avgTime: validAvgTime,
                     fotofinish: fotofinishCount,
                     grazie: grazieRicevuteCount,
-                    cuori: Math.floor(punteggio / 750),
+                    cuori: currentLevel === 9 ? 0 : Math.floor(punteggio / 750),
                     domandeTotali: logQuestionCounter,
                     hasDejavu: (dejavuPenalties > 0),
 		    forcedMalusCount: forcedMalusCount,
@@ -3316,7 +3455,7 @@ gestisciDebito(false);
                     statsByLevel[currentLevel] = { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, fotofinish: 0, grazie: 0 };
                 }
                 
-                globalPlays++;
+                if (currentLevel !== 9) globalPlays++;
                 statsByLevel[currentLevel].plays++;
                 
                 if (currentLevel === 6) {
@@ -3352,7 +3491,7 @@ gestisciDebito(false);
                     statsByLevel[currentLevel].grazie += grazieRicevuteCount;
                 }
 
-                if (currentLevel !== 0 && currentLevel !== 5 && currentLevel !== 6) {
+                if (currentLevel !== 0 && currentLevel !== 5 && currentLevel !== 6 && currentLevel !== 9) {
                     if (punteggio > allTimeBestScore) allTimeBestScore = punteggio;
                     if (bestStreak > allTimeBestStreak) allTimeBestStreak = bestStreak;
                     if (validAvgTime > 0) {
@@ -3601,6 +3740,7 @@ gestisciDebito(false);
             if (conf) {
                 clearAutoSave();
                 if (currentLevel === 4 || currentLevel === 6 || (currentLevel === 5 && customConfig.timer)) stopTimer();
+                if (currentLevel === 9) fermaCronometroL9();
                 if (voiceModeActive) { try { assistantRec.stop(); isListening = false; } catch(e) {} }
                 inputEl.disabled = true;
                 popolaGameOver(false); 
@@ -3703,10 +3843,15 @@ document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "hidden") {
         backgroundStartTime = Date.now();
         if (timerState === "active") clearInterval(mainTimerInterval);
+        if (currentLevel === 9 && l9Interval) { clearInterval(l9Interval); l9Interval = null; }
     } else if (document.visibilityState === "visible") {
         if (backgroundStartTime > 0) {
             let timeAway = Date.now() - backgroundStartTime;
             if (turnStartTime > 0) turnStartTime += timeAway; // Cancella il tempo in background dal timer della domanda
+            if (currentLevel === 9 && l9TimerStart !== null && l9PauseStartedAt === null) {
+                l9TimerStart += timeAway;
+                if (!inputEl.disabled) avviaDisplayL9();
+            }
             
             if (timerState === "active") {
                 timerState = "paused"; // Forza il motore a ricreare un intervallo pulito
@@ -3759,6 +3904,7 @@ function creaBottoneAssistente() {
             
             gestisciSchermo(false); // Rilascia il blocco dello schermo
             synth.cancel(); // Zittisce all'istante eventuali letture del robot in corso
+            clearTimeout(window.micRestartTimeout);
             
             if (assistantRec) {
                 try { assistantRec.stop(); } catch(e) {}
@@ -3786,6 +3932,8 @@ window.speechUtterances = []; // TRUCCO: Evita che il browser mobile cancelli la
 function parla(testo, callbackTermine, force = false, customSpeed = null) {
     if (!voiceModeActive && !force) return;
     synth.cancel(); 
+    clearTimeout(window.micRestartTimeout);
+    if (assistantRec && isListening) { try { assistantRec.stop(); isListening = false; } catch(e) {} }
     
     // Rimuove i tag HTML e gli asterischi dei nomi ufficiali
     let testoPulito = testo.replace(/<[^>]*>?/gm, '').replace(/\*/g, '');
@@ -3810,9 +3958,7 @@ function parla(testo, callbackTermine, force = false, customSpeed = null) {
             'U': 'Udine', 'V': 'Verona', 'W': 'Whisky', 'X': 'Xilofono', 'Y': 'Yogurt', 'Z': 'Zara'
         };
         return `${prefisso}${lettera}, come ${alfabetoTelefonico[lettera]}`;
-    });
-
-    // 3. INIEZIONE CORREZIONE FONETICA DAL DATABASE
+    });    // 3. INIEZIONE CORREZIONE FONETICA DAL DATABASE
     if (typeof globalDb !== 'undefined') {
         let sostituzioni = [];
         
@@ -3864,7 +4010,7 @@ function parla(testo, callbackTermine, force = false, customSpeed = null) {
         utterance.onend = eseguiCallback;
         utterance.onerror = eseguiCallback;
         
-        let tempoDiLetturaStimato = (testoPulito.length * 85) + 1500; 
+        let tempoDiLetturaStimato = (testoPulito.length * 110) + 3000; 
         setTimeout(eseguiCallback, tempoDiLetturaStimato);
     }
     
@@ -3897,7 +4043,7 @@ if (SpeechRecognition) {
     try {
         if (SpeechGrammarList) {
             // Aggiunti i nuovi comandi alla grammatica del browser
-            let paroleValide = ["livello zero", "livello 0", "livello uno", "livello 1", "livello due", "livello 2", "livello tre", "livello 3", "livello quattro", "livello 4", "livello cinque", "livello 5", "livello sei", "livello 6", "morte improvvisa", "senza mani", "livello senza mani", "ripeti", "mi arrendo", "arrendo", "termina partita", "termina", "recupero debiti", "livello recupero debiti"];
+            let paroleValide = ["livello zero", "livello 0", "livello uno", "livello 1", "livello due", "livello 2", "livello tre", "livello 3", "livello quattro", "livello 4", "livello cinque", "livello 5", "livello sei", "livello 6", "morte improvvisa", "senza mani", "livello senza mani", "senza limiti", "livello senza limiti", "livello nove", "livello 9", "ripeti", "mi arrendo", "arrendo", "termina partita", "termina", "recupero debiti", "livello recupero debiti"];
             globalDb.forEach(n => {
                 paroleValide.push(n.nome.toLowerCase());
                 if(n.capitale) paroleValide.push(n.capitale.toLowerCase());
@@ -3945,7 +4091,7 @@ if (SpeechRecognition) {
         
         // --- FIX SENSIBILITÀ PAROLE CORTE E RIMOZIONE ARTICOLI ---
         const paroleInutili = [
-            "la risposta è ", "la risposta ", "risposta ", "capitale ", "nazione ", "paese ", "stato ", "è ", "dico ", "il ", "lo ", "la ", "l'", "i ", "gli ", "le "
+            "la risposta è ", "la risposta ", "risposta ", "capitale ", "nazione ", "paese ", "stato ", "è ", "dico ", "il ", "lo ", "la ", "l'", "i ", "gli ", "le ", "a ", "ah ", "eh "
         ];
         
         for (let filler of paroleInutili) {
@@ -3960,6 +4106,11 @@ if (SpeechRecognition) {
             if (parolaDetta.includes("senza mani") || parolaDetta.includes("livello senza mani")) {
                 parla("Livello segreto attivato. Nessuna distrazione visiva.", function() {
                     startGame(7);
+                });
+            }
+            else if (parolaDetta.includes("senza limiti") || parolaDetta.includes("livello senza limiti") || parolaDetta.includes("livello nove") || parolaDetta.includes("livello 9")) {
+                parla("Livello segreto senza limiti attivato. Batti il tuo record.", function() {
+                    startGame(9);
                 });
             }
             else if (parolaDetta.includes("livello zero") || parolaDetta.includes("livello 0")) startGame(0);
@@ -3998,6 +4149,31 @@ if (SpeechRecognition) {
 
         // --- INTERCETTAZIONE NUOVI COMANDI EXTRA IN PARTITA ---
         if (parolaDetta.includes("ripeti") || (parolaDetta.includes("domanda") && parolaDetta.length < 15)) {
+            if (window.speechSynthesis.speaking) return;
+
+            if (currentLevel === 9) {
+                if (l9TimerStart !== null && l9PauseStartedAt === null) {
+                    l9PauseStartedAt = Date.now();
+                    if (l9Interval) { clearInterval(l9Interval); l9Interval = null; }
+                }
+                timerContainer.style.display = "block";
+                timerBar.style.backgroundColor = "#2196f3";
+                timerStatus.innerText = "RILETTURA... (PAUSA)";
+                parla(currentTurnData.questionText, function() {
+                    if (currentLevel === 9 && !inputEl.disabled) {
+                        if (l9TimerStart === null) {
+                            avviaCronometroL9();
+                        } else if (l9PauseStartedAt !== null) {
+                            l9PausedMs += Date.now() - l9PauseStartedAt;
+                            l9PauseStartedAt = null;
+                            avviaDisplayL9();
+                        }
+                    }
+                    if (assistantRec && !isListening) { window.innescaMicrofonoConDing(); }
+                });
+                return;
+            }
+
             let wasTimerActive = (timerState === "active" || timerState === "reading");
             if (wasTimerActive) {
                 stopTimer();
@@ -4056,9 +4232,11 @@ if (SpeechRecognition) {
         let isStartScreen = document.getElementById("start-screen") && document.getElementById("start-screen").style.display === "flex";
         
         if (voiceModeActive && !window.speechSynthesis.speaking && (gameIsActive || waitContinua || isStartScreen) && !waitNext && !window.pendingDefeat && !window.pendingVictory) {
-            // Riavvio ISTANTANEO E SILENZIOSO (per dare tempo extra anche nel menu)
-            setTimeout(() => {
-                try { assistantRec.start(); } catch(e) {}
+            clearTimeout(window.micRestartTimeout);
+            window.micRestartTimeout = setTimeout(() => {
+                if (voiceModeActive && !window.speechSynthesis.speaking && !window.isTransitioning) {
+                    try { assistantRec.start(); } catch(e) {}
+                }
             }, 250);
         } else {
             // Spegnimento effettivo se usciamo dalla partita
@@ -4261,12 +4439,16 @@ if (!window.voiceHooksAdded) {
                 if (badgeTesto.includes("grazia")) testoEsatto = `Tempo scaduto, ma ti salva la grazia! Più ${puntiGuadagnati} punti.`;
                 else {
                     if (badgeTesto.includes("fotofinish")) frasiExtra.push("Salvo al fotofinisc.");
-                    if (badgeTesto.includes("audacia")) frasiExtra.push("Bonus audacia, punti raddoppiati.");
+                    if (badgeTesto.includes("audacia")) frasiExtra.push("Punti raddoppiati per audacia.");
                     if (badgeTesto.includes("pigrizia") || badgeTesto.includes("déjà vu")) frasiExtra.push("Punteggio dimezzato per pigrizia.");
                 }
                 
                 if (badgeTesto.includes("vita extra")) frasiExtra.push("Hai guadagnato una vita.");
                 if (frasiExtra.length > 0) testoEsatto += " " + frasiExtra.join(" ");
+                if (currentLevel !== 6 && currentLevel !== 8 && Math.floor(punteggio / 1000) > Math.floor(puntiPrima / 1000)) {
+                    let soglia = Math.floor(punteggio / 1000) * 1000;
+                    testoEsatto += ` Quota ${soglia} punti raggiunta.`;
+                }
 
                 // SOLO LV 8: Legge fino a 3 alternative valide non inserite
                 if (currentLevel === 8) {
@@ -4340,12 +4522,16 @@ if (!window.voiceHooksAdded) {
                     testoEsatto = (currentLevel === 6 || currentLevel === 8) ? "Tempo scaduto, ma ti salva la grazia!" : `Tempo scaduto, ma ti salva la grazia! Più ${puntiGuadagnati} punti.`;
                 } else {
                     if (badgeTesto.includes("fotofinish")) frasiExtra.push("Salvo al fotofinisc.");
-                    if (badgeTesto.includes("audacia")) frasiExtra.push("Bonus audacia, punti raddoppiati.");
+                    if (badgeTesto.includes("audacia")) frasiExtra.push("Punti raddoppiati per audacia.");
                     if (badgeTesto.includes("pigrizia") || badgeTesto.includes("déjà vu")) frasiExtra.push("Punteggio dimezzato per pigrizia.");
                 }
                 
                 if (badgeTesto.includes("vita extra")) frasiExtra.push("Hai guadagnato una vita.");
                 if (frasiExtra.length > 0) testoEsatto += " " + frasiExtra.join(" ");
+                if (currentLevel !== 6 && currentLevel !== 8 && Math.floor(punteggio / 1000) > Math.floor(puntiPrima / 1000)) {
+                    let soglia = Math.floor(punteggio / 1000) * 1000;
+                    testoEsatto += ` Quota ${soglia} punti raggiunta.`;
+                }
 
                 // SOLO LV 8: Legge fino a 3 alternative valide escludendo quella appena data e le precedenti
                 if (currentLevel === 8) {
@@ -4408,7 +4594,7 @@ if (!window.voiceHooksAdded) {
             origParla(testo, safeCallback, force, customSpeed);
             
             if (callback) {
-                let tempoSicurezza = (testo.length * 80) + 1500;
+                let tempoSicurezza = (testo.length * 110) + 3000;
                 setTimeout(safeCallback, tempoSicurezza);
             }
         };

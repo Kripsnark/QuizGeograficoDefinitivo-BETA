@@ -29,7 +29,7 @@ let allTimeFotofinish = 0; let allTimeGrazie = 0;
 let allTimeNazioniCount = {}; let allTimeNazioniIgnorate = {}; 
 let allTimeBestAvgTime = 0;
 let globalPlays = 0;
-let recentGamesHistory = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] }; // Aggiunti livelli 6 e 7
+let recentGamesHistory = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 9: [] }; // Aggiunti livelli 6, 7 e 9
 
 let statsByLevel = {
     0: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
@@ -46,7 +46,8 @@ let statsByLevel = {
             totale_bandiere: 0, totale_stati: 0, totale_capitali: 0
         } 
     },
-    7: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 }
+    7: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
+    9: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 }
 };
 
 window.clearAllData = function() {
@@ -57,7 +58,7 @@ window.clearAllData = function() {
         allTimeNazioniCount = {}; allTimeNazioniIgnorate = {}; 
         allTimeBestAvgTime = 0;
         globalPlays = 0;
-        recentGamesHistory = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+        recentGamesHistory = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 9: [] };
         statsByLevel = {
             0: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
             1: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
@@ -66,7 +67,8 @@ window.clearAllData = function() {
             4: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, fotofinish: 0, grazie: 0 },
             5: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, fotofinish: 0, grazie: 0 },
             6: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, progress: { sprint_bandiere: 0, sprint_stati: 0, sprint_capitali: 0, onu_bandiere: 0, onu_stati: 0, onu_capitali: 0, totale_bandiere: 0, totale_stati: 0, totale_capitali: 0 } },
-            7: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 }
+            7: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
+            9: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 }
         };
         alert("✅ Dati eliminati con successo.");
         if (typeof closeModal === "function") closeModal(); 
@@ -215,7 +217,7 @@ window.clearAllData = function() {
         if (typeof userBadges !== 'undefined') userBadges = {};
         if (typeof debiti !== 'undefined') debiti = [];
         
-        recentGamesHistory = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
+        recentGamesHistory = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [], 9: [] };
         statsByLevel = {
             0: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
             1: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
@@ -224,7 +226,8 @@ window.clearAllData = function() {
             4: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, fotofinish: 0, grazie: 0 },
             5: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, fotofinish: 0, grazie: 0 },
             6: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0, progress: { sprint_bandiere: 0, sprint_stati: 0, sprint_capitali: 0, onu_bandiere: 0, onu_stati: 0, onu_capitali: 0, totale_bandiere: 0, totale_stati: 0, totale_capitali: 0 } },
-            7: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 }
+            7: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 },
+            9: { plays: 0, bestScore: 0, bestStreak: 0, bestAvgTime: 0 }
         };
         
         alert("✅ Dati eliminati con successo.");
