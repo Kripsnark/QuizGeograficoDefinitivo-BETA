@@ -251,7 +251,7 @@ VN	Vietnam			Ha Noi	Anoi	Anòi	cambogia, laos, cina, mare	Asia, Sud-Est Asiatico
 WF	Wallis e Futuna	Wallis, Futuna, Wallis e Futura, Wally se futura, quali sei futura, wally su foto		Mata-Utu	mata utu, mad a u2, matauto			Oceania	rosso, bianco	bianco	bandiera francese	x		3
 YE	Yemen			Sana'a	Sanaa	Sanà a	arabia saudita, oman, mare	Asia, Medio Oriente, Penisola Arabica	rosso, bianco, nero				strisce orizzontali	2
 ZM	Zambia			Lusaka			angola, repubblica democratica del congo, tanzania, malawi, mozambico, zimbabwe, botswana, namibia	africa, africa orientale	verde, rosso, nero, arancione	arancione	uccello, animale			2
-ZW	Zimbabwe			Harare	Arare, sparare		zambia, mozambico, sudafrica, botswana	africa, africa orientale	verde, giallo, rosso, nero, bianco	rosso, giallo	stella		triangolo a sinistra bianco, stella rossa	1';
+ZW	Zimbabwe			Harare	Arare, sparare		zambia, mozambico, sudafrica, botswana	africa, africa orientale	verde, giallo, rosso, nero, bianco	rosso, giallo	stella		triangolo a sinistra bianco, stella rossa	1`;
 
 // Costruzione dinamica del Database Globale
 const globalDb = [];
